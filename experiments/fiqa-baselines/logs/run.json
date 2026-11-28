@@ -1,0 +1,31 @@
+{
+  "dataset": "fiqa",
+  "base_path": "/Users/songlinxuan/Desktop/02456-retrieval-project/retrieval_data/hpc-copy",
+  "n_passages": 17071,
+  "n_validation_queries": 500,
+  "data_sha256": "60b37d90fd1ba190d5d052a9ef1657447326c03faac9aee37c57c574f939bbe8",
+  "selection": "validation nDCG@10; ties use MRR@10, then grid order",
+  "recall_definition": "hits / min(number of returned documents, number of gold documents)",
+  "k1_values": [
+    0.9,
+    1.5,
+    2.0
+  ],
+  "b_values": [
+    0.4,
+    0.75,
+    1.0
+  ],
+  "git_commit": "ba208208d501b8b8b65e0b28ca162ed0da3d8dff",
+  "git_status": "?? scripts/hpc_baselines.sh\n?? scripts/run_baselines.py",
+  "python": "3.12.12 (main, Oct  9 2025, 11:07:00) [Clang 17.0.0 (clang-1700.6.3.2)]",
+  "finished": true,
+  "best_bm25": {
+    "k1": 0.9,
+    "b": 0.75,
+    "validation_ndcg_at_10": 0.27826743589887554,
+    "validation_mrr_at_10": 0.34153015873015874
+  },
+  "n_test_queries": 648,
+  "seconds": 59.86748887505382
+}
