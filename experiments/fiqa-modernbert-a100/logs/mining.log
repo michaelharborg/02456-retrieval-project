@@ -1,0 +1,31 @@
+COMMAND ["/usr/local/bin/python", "-u", "scripts/mine_hard_negatives.py", "--dataset", "fiqa", "--base-path", "/campaign", "--out", "/campaign/hard_negatives.json"]
+
+Generating train split:   0%|          | 0/5500 [00:00<?, ? examples/s]
+Generating train split: 100%|██████████| 5500/5500 [00:00<00:00, 65286.35 examples/s]
+
+Generating validation split:   0%|          | 0/500 [00:00<?, ? examples/s]
+Generating validation split: 100%|██████████| 500/500 [00:00<00:00, 28164.81 examples/s]
+
+Generating test split:   0%|          | 0/648 [00:00<?, ? examples/s]
+Generating test split: 100%|██████████| 648/648 [00:00<00:00, 41992.29 examples/s]
+
+Saving the dataset (0/1 shards):   0%|          | 0/5500 [00:00<?, ? examples/s]
+Saving the dataset (0/1 shards):  73%|███████▎  | 4000/5500 [00:00<00:00, 32322.87 examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 5500/5500 [00:00<00:00, 32322.87 examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 5500/5500 [00:00<00:00, 35242.38 examples/s]
+
+Saving the dataset (0/1 shards):   0%|          | 0/500 [00:00<?, ? examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 500/500 [00:00<00:00, 26083.66 examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 500/500 [00:00<00:00, 25852.78 examples/s]
+
+Saving the dataset (0/1 shards):   0%|          | 0/648 [00:00<?, ? examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 648/648 [00:00<00:00, 26362.89 examples/s]
+Saving the dataset (1/1 shards): 100%|██████████| 648/648 [00:00<00:00, 26085.58 examples/s]
+Saved fiqa dataset to path /campaign/retrieval_data/fiqa.
+pool: 14129 of 17071 passages (2942 val/test gold passages left out)
+mined 30 negatives for 5500 questions in 18s; BM25 puts a gold passage first for 0.256 of training questions
+EXIT 0
+COMMAND ["/usr/local/bin/python", "-u", "scripts/mine_hard_negatives.py", "--dataset", "fiqa", "--base-path", "/campaign", "--out", "/campaign/hard_negatives.json"]
+pool: 14129 of 17071 passages (2942 val/test gold passages left out)
+mined 30 negatives for 5500 questions in 13s; BM25 puts a gold passage first for 0.256 of training questions
+EXIT 0

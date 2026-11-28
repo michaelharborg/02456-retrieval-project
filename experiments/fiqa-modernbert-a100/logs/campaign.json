@@ -1,0 +1,17 @@
+{
+  "source_commit": "89b0b5c1d36dc91e57aa8d048e7622a70879f9c7",
+  "volume": "dpr-fiqa-a100-89b0b5c-20261128",
+  "dataset": "vibrantlabsai/fiqa main, original dataset splits via repo Corpus",
+  "gpu": "one A100",
+  "gpu_timeout_seconds": 10800,
+  "train_timeout_seconds": 9600,
+  "eval_timeout_seconds": 1000,
+  "epochs": 15,
+  "epoch_definition": "full training question pass",
+  "recipe": "config/train_dpr_modernbert.yaml; overrides: device, base_path, output_dir, hard_negatives_file, epochs=15",
+  "seed": 0,
+  "selection": "validation nDCG@10, patience 3",
+  "test_evaluations": 1,
+  "mining": "repo BM25 k1=0.9 b=0.4 depth=30, excludes all val/test gold passages; sample one from top 10",
+  "previous": "experiments/fiqa-modernbert/metrics/eval.csv; previous run commit e0312795e8225d0b8d028d4793fc309771ea6183"
+}

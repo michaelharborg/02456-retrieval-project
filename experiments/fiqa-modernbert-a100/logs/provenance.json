@@ -1,0 +1,10 @@
+{
+  "modal_app_id": "ap-3h8XOQkZCjd7agMTcICOyr",
+  "raw_artifacts_volume": "dpr-fiqa-a100-89b0b5c-20261128",
+  "dataset_revision": "not recorded; dataset fetched without an explicit revision",
+  "model_revision": "not recorded; model fetched without an explicit revision",
+  "corpus_passages": 17071,
+  "corpus_note": "Earlier FiQA results used 17110 passages; no baseline was evaluated on this corpus.",
+  "eval_csv": "Scores and hit rates from evaluation.json; hit is the fraction with any gold passage in top k.",
+  "history_csv": "Flattened run.json history; best marks improvements at that epoch."
+}

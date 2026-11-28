@@ -22,7 +22,6 @@ This repository was made for the final project in [02456 Deep Learning](https://
    * [Training DPR](#training-dpr)
    * [Evaluation](#evaluation)
    * [Tests](#tests)
-- [Run report](#run-report)
 - [Repository structure](#repository-structure)
 <!-- TOC end -->
 
@@ -70,10 +69,10 @@ Both datasets come from the Hugging Face Hub and are downloaded by the code on f
 | validation | 500 |
 | test | 648 |
 
-The search corpus is the union of the gold answers of all three splits: 17,110 passages, every one of them the right answer to some question.
+The search corpus is the union of the gold answers of all three splits: 17,110 passages in the original runs, every one of them the right answer to some question. The later A100 run built 17,071 passages from the dataset available at that time.
 
 > [!NOTE]
-> The [BEIR](https://github.com/beir-cellar/beir) version of FiQA searches 57,638 passages. Numbers here come from the smaller corpus above, so they are only comparable to each other, not to published FiQA results.
+> The [BEIR](https://github.com/beir-cellar/beir) version of FiQA searches 57,638 passages. These smaller-corpus numbers are not comparable to published BEIR FiQA results.
 
 ### SQuAD
 [`rajpurkar/squad`](https://huggingface.co/datasets/rajpurkar/squad) (SQuAD v1.1): crowd-sourced questions on Wikipedia paragraphs; the paragraph (`context`) is the gold passage. SQuAD has no test split, so the repo builds one:
@@ -109,9 +108,12 @@ retrieval_data/
 Later runs load from disk. With `HF_OFFLINE=1` set, the download only reads the local Hugging Face cache.
 
 ## Results
-Test split, every passage in the corpus searched exactly, same metric code for every row. Full val and test tables at k = 1, 5, 10 and 20 are in [`experiments/`](experiments).
+Test split, every passage in each run's corpus searched exactly, same metric code for every row. Full val and test tables at k = 1, 5, 10 and 20 are in [`experiments/`](experiments).
 
-**FiQA** (648 questions, 17,110 passages)
+> [!WARNING]
+> The FiQA A100 run used 17,071 passages; the earlier FiQA runs used 17,110. Their results are **not strictly comparable**: corpus drift means an improvement over the earlier runs or baselines is not established. No baseline was evaluated on the A100 corpus.
+
+**FiQA, original corpus** (648 questions, 17,110 passages)
 
 | Method | nDCG@10 | MRR@10 | Recall@1 | Recall@5 | Recall@10 | Recall@20 | Hit@20 |
 |---|---|---|---|---|---|---|---|
@@ -121,7 +123,14 @@ Test split, every passage in the corpus searched exactly, same metric code for e
 | BM25, k1 0.9, b 0.4 | 0.2576 | 0.3184 | 0.2423 | 0.2569 | 0.3187 | 0.3920 | 0.5880 |
 | TF-IDF | 0.1222 | 0.1579 | 0.1003 | 0.1164 | 0.1639 | 0.2399 | 0.4151 |
 
-All FiQA rows come from one evaluation pass (`experiments/fiqa-modernbert/metrics/eval.csv`), the same one behind the second-run table in the run report. Section 05 of the report shows an earlier pass over the same BERT checkpoint whose scores differ from this row in the third or fourth decimal.
+
+**FiQA, A100 corpus** (648 questions, 17,071 passages)
+
+| Method | nDCG@10 | MRR@10 | Recall@1 | Recall@5 | Recall@10 | Recall@20 | Hit@20 |
+|---|---|---|---|---|---|---|---|
+| DPR, ModernBERT-base (A100) | 0.3704 | 0.4290 | 0.3318 | 0.3765 | 0.4543 | 0.5422 | 0.7315 |
+
+The A100 run selected epoch 4 by validation nDCG@10 and stopped after epoch 7. Its [metrics and provenance](experiments/fiqa-modernbert-a100) include validation and test results.
 
 **SQuAD** (10,570 questions, 20,958 passages)
 
@@ -150,14 +159,16 @@ experiments/
 ├── fiqa-bert/                 first run: BERT-base, in-batch negatives
 ├── fiqa-temperature-check/    one epoch on 1,024 questions at tau 1.0, 0.05 and 0.02
 ├── fiqa-modernbert/           second run: ModernBERT-base, the FiQA model on the Hub
-└── squad-modernbert/          the same recipe on SQuAD, the SQuAD model on the Hub
+├── fiqa-modernbert-a100/      later FiQA A100 run, different corpus
+├── squad-modernbert/          the same recipe on SQuAD, the SQuAD model on the Hub
+└── squad-modernbert-a100/     later SQuAD A100 run
 ```
 
-Each run has `logs/` (the `run.json` and `meta.json` written by `train_dpr.py`, the raw training log, and the mining, baseline and evaluation logs where the run had them) and `metrics/` (`history.csv` with validation scores after every epoch, and for the two ModernBERT runs `eval.csv` with val and test scores of every method at k = 1, 5, 10 and 20). The FiQA `eval.csv` also holds the test scores of the BERT run.
+Each run has `logs/` (the `run.json` and `meta.json` written by `train_dpr.py`, the raw training log where retained, and the mining, baseline and evaluation logs where available) and `metrics/` (`history.csv` with validation scores after every epoch and, where evaluated, `eval.csv` with val and test scores at k = 1, 5, 10 and 20). The original FiQA `eval.csv` also holds the test scores of the BERT run.
 
 ## Reproducing results
 > [!NOTE]
-> Every run here was trained on one 6 GB laptop GPU (NVIDIA RTX A3000) with Python 3.14. Wall clock from `run.json`: 6,002 s for the BERT run, 7,387 s for the FiQA ModernBERT run and 11,844 s for the SQuAD run.
+> The three original runs were trained on one 6 GB laptop GPU (NVIDIA RTX A3000) with Python 3.14. Wall clock from `run.json`: 6,002 s for the BERT run, 7,387 s for the FiQA ModernBERT run and 11,844 s for the SQuAD run. Later A100 runs are recorded separately under `experiments/`.
 
 ### Setup
 Clone the repository and switch to this branch:
@@ -299,20 +310,13 @@ python scripts/training_run_data.py evaluate --methods dpr --checkpoint out/hub/
 pytest
 ```
 
-## Run report
-[`docs/dpr-training-run.html`](docs/dpr-training-run.html) walks through all three runs: the model and loss, every training step, validation after each epoch, the comparison with TF-IDF and BM25, the questions where DPR and BM25 disagree, and the SQuAD run. It is a single static file; open it in a browser. A full-page capture is in [`docs/dpr-training-run.png`](docs/dpr-training-run.png).
-
-Every number on the page is written into it by `scripts/training_run_data.py` (`page`, `second` and `squad` subcommands) from the run's `train.log`, `run.json` and `eval.json`. `scripts/capture_training_page.mjs` drives the page's controls with Playwright, fails on any console error or warning, and saves the capture.
-
 ## Repository structure
 ```
 config/                 Hydra configs: experiments, datasets, retrievers and encoders
-docs/                   run report and its capture
 experiments/            committed logs and metrics of every run
 scripts/
 ├── mine_hard_negatives.py      BM25 hard negatives for the training questions
-├── training_run_data.py        evaluation at k = 1, 5, 10, 20 and the report data
-└── capture_training_page.mjs   report capture and console check
+└── training_run_data.py        evaluation at k = 1, 5, 10, 20
 src/
 ├── data_utils/         dataset download, corpus build, query and document classes
 ├── retrievers/         TF-IDF, BM25 and DPR retrievers; encoders and pooling in models/
