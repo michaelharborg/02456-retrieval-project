@@ -1,0 +1,12 @@
+{
+  "source_commit": "2a3db8dbdc7d15d238705e10bda104812a38551b",
+  "volume": "dpr-squad-a100-2a3db8d-20261128",
+  "gpu": "one A100",
+  "gpu_timeout_seconds": 10800,
+  "train_timeout_seconds": 9600,
+  "eval_timeout_seconds": 1000,
+  "epochs": 15,
+  "steps_per_epoch": 100,
+  "selection": "validation nDCG@10",
+  "test_evaluations": 1
+}

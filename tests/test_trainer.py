@@ -53,6 +53,31 @@ def test_forty_steps_halve_loss():
     assert last < first / 2
 
 
+def test_steps_per_epoch_runs_across_passes():
+    class Recording(PairDataset):
+        def __init__(self, pairs):
+            super().__init__(pairs)
+            self.passes, self.served = [], 0
+
+        def set_epoch(self, epoch):
+            self.passes.append(epoch)
+
+        def __getitem__(self, idx):
+            self.served += 1
+            return super().__getitem__(idx)
+
+    torch.manual_seed(0)
+    tokenizer = make_tiny_tokenizer(tuple(f"tok{i}" for i in range(6)))
+    dataset = Recording([Pair(f"q{i}", f"tok{i}", f"d{i}", f"tok{i}") for i in range(6)])
+    loader = DataLoader(dataset, batch_size=2, collate_fn=PairCollator(tokenizer, 8, 8))
+    trainer = Trainer(ToyTower(len(tokenizer), 8, 8), ToyTower(len(tokenizer), 8, 8), warmup_ratio=0.0)
+    # 3 batches per pass, 2 epochs of 2 steps: one full pass then one batch of the next
+    history = trainer.train(loader, epochs=2, steps_per_epoch=2)
+    assert len(history) == 2
+    assert dataset.passes == [0, 1]
+    assert dataset.served == 8
+
+
 def test_save_load_roundtrip(tmp_path, monkeypatch):
     torch.manual_seed(0)
     vocab_size, emb_dim, out_dim = 64, 16, 32
@@ -98,8 +123,7 @@ def test_evaluate_perfect():
     trainer = Trainer(shared, shared, device="cpu")
     trainer.set_tokenizer(tokenizer, query_max_len=8, passage_max_len=8)
 
-    # Each query's relevant document carries the same text as the query, and the
-    # same tower encodes both, so the relevant document scores exactly 1.0.
+    # The query text is also its document's text, so the relevant document scores 1.0.
     queries = [
         Query("tok0", id="q0", relevant_document_ids=["d0"]),
         Query("tok1", id="q1", relevant_document_ids=["d1"]),
@@ -138,3 +162,66 @@ def test_non_finite_loss_raises():
         assert "non-finite" in str(exc)
     else:
         raise AssertionError("expected RuntimeError for non-finite loss")
+
+
+def _examples():
+    from src.training.pairs import Example
+
+    # q0 gold: d0 and d4. d4 is q1's hard negative, so it must not count against q0.
+    return [
+        Example("q0", "tok0 tok1", "d0", "tok0", (("d3", "tok3 tok2 tok1"),), frozenset({"d0", "d4"})),
+        Example("q1", "tok1", "d1", "tok1 tok2", (("d4", "tok0 tok0"),), frozenset({"d1"})),
+        Example("q2", "tok2 tok3 tok0", "d2", "tok2", (("d0", "tok0"),), frozenset({"d2"})),
+    ]
+
+
+def _grads(trainer, batch):
+    params = trainer._parameters()
+
+    class Recorder:
+        def zero_grad(self):
+            for p in params:
+                p.grad = None
+
+        def step(self):
+            pass
+
+    trainer._step(Recorder(), params, batch)
+    return [p.grad.clone() for p in params]
+
+
+def test_micro_batches_match_one_big_batch():
+    from src.training.pairs import ContrastiveCollator
+
+    torch.manual_seed(0)
+    tokenizer = make_tiny_tokenizer(tuple(f"tok{i}" for i in range(4)))
+    trainer = Trainer(ToyTower(len(tokenizer), 8, 8), ToyTower(len(tokenizer), 8, 8), temperature=0.1, grad_clip=0)
+    examples = _examples()
+    whole = ContrastiveCollator(tokenizer, 8, 8, chunk_tokens=10_000)(examples)
+    split = ContrastiveCollator(tokenizer, 8, 8, chunk_tokens=3, chunk_rows=2)(examples)
+    assert len(whole["passages"]) == 1 and len(split["passages"]) > 2
+    # Pool order: d0 d1 d2 then negatives d3 d4 d0; d4 and the second d0 are gold for q0.
+    assert split["ignore"].tolist() == [
+        [False, False, False, False, True, True],
+        [False, False, False, False, False, False],
+        [False, False, False, False, False, False],
+    ]
+
+    # Plain autograd over the full batch as the reference.
+    padded = tokenizer.pad({"input_ids": tokenizer(["tok0 tok1", "tok1", "tok2 tok3 tok0"])["input_ids"]}, return_tensors="pt")
+    passages = ["tok0", "tok1 tok2", "tok2", "tok3 tok2 tok1", "tok0 tok0", "tok0"]
+    padded_p = tokenizer.pad({"input_ids": tokenizer(passages)["input_ids"]}, return_tensors="pt")
+    params = trainer._parameters()
+    for p in params:
+        p.grad = None
+    loss = trainer.criterion(
+        trainer.query_encoder(padded["input_ids"], padded["attention_mask"]),
+        trainer.document_encoder(padded_p["input_ids"], padded_p["attention_mask"]),
+        whole["ignore"],
+    )
+    loss.backward()
+    reference = [p.grad.clone() for p in params]
+
+    for batch in (whole, split):
+        for got, want in zip(_grads(trainer, batch), reference):
+            assert torch.allclose(got, want, atol=1e-6)

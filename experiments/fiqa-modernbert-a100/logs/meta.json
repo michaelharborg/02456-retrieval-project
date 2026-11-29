@@ -1,0 +1,47 @@
+{
+  "tower": "hf",
+  "model": {
+    "tower": "hf",
+    "model_name": "answerdotai/ModernBERT-base",
+    "pooling_type": "mean",
+    "freeze": false,
+    "shared": true
+  },
+  "model_name": "answerdotai/ModernBERT-base",
+  "pooling_type": "mean",
+  "embedding_dim": 768,
+  "query_max_len": 64,
+  "passage_max_len": 512,
+  "epochs": 15,
+  "epoch": 4,
+  "final_train_loss": 0.8381801067396651,
+  "val": {
+    "1": {
+      "recall": 0.382,
+      "precision": 0.382,
+      "mrr": 0.382,
+      "ndcg": 0.382
+    },
+    "5": {
+      "recall": 0.40106666666666685,
+      "precision": 0.1724000000000008,
+      "mrr": 0.4528999999999999,
+      "ndcg": 0.3693563024826016
+    },
+    "10": {
+      "recall": 0.46969206349206377,
+      "precision": 0.10980000000000043,
+      "mrr": 0.46169365079365055,
+      "ndcg": 0.39548920186199227
+    },
+    "20": {
+      "recall": 0.5601006438006437,
+      "precision": 0.06780000000000024,
+      "mrr": 0.46612960968340195,
+      "ndcg": 0.42498486361223475
+    }
+  },
+  "git_commit": null,
+  "shared_tower": true,
+  "created_at": "2026-11-28T17:46:33.127748+00:00"
+}
