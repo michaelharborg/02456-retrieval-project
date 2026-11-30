@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention viewer</title>
+<style>
+:root{--bg:#f6f4ef;--panel:#fff;--ink:#1c1c1a;--muted:#6b6a64;--line:#e0dcd2;--code:#f0ede5;--B:#1d4ed8;--A:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#131312;--panel:#1c1c1a;--ink:#ecebe5;--muted:#a19f97;--line:#34332e;--code:#262521;--B:#7aa2ff;--A:#fb923c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Inter,sans-serif}
+.wrap{max-width:1260px;margin:auto;padding:0 16px 48px}
+header{padding:36px 0 8px}
+h1{font:700 clamp(28px,5vw,40px)/1.1 ui-serif,Georgia,serif;margin:0 0 6px}
+h2{font:700 19px/1.2 ui-serif,Georgia,serif;margin:0 0 4px}
+.kicker{font:600 11.5px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.muted{color:var(--muted)} .small{font-size:13.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:960px){.cols{grid-template-columns:minmax(0,1fr)}}
+code{font:12.5px ui-monospace,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:5px}
+ul{margin:6px 0 0;padding-left:20px}
+.scroll{overflow:auto}
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;margin-top:12px}
+.controls label{display:flex;gap:8px;align-items:center;font-size:14px}
+select,input[type=range]{font:inherit;color:inherit}
+select{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.step{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px 9px;cursor:pointer;line-height:1.3}
+.step:disabled{opacity:.4;cursor:default}
+.grids{display:flex;flex-wrap:wrap;gap:14px 16px;margin-top:10px}
+.gridbox h3{font:600 13px/1.2 ui-sans-serif,"Segoe UI",sans-serif;margin:0 0 4px}
+.gridbox .small{font-size:11.5px}
+.formula{display:flex;flex-direction:column;gap:4px;align-items:flex-start;margin:6px 0 2px}
+input[type=range]{width:200px;accent-color:var(--B)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tabs button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 14px;cursor:pointer}
+.tabs button.on{background:var(--B);border-color:var(--B);color:var(--bg)}
+canvas{display:block}
+.status{min-height:22px;margin-top:8px;font:13px ui-monospace,Menlo,monospace}
+.strip{line-height:2.1;white-space:pre-wrap;margin:10px 0 6px}
+.tok{border-radius:5px;padding:2px 3px;margin:0 1px;cursor:default}
+.tok.sp{font-style:italic;color:var(--muted)}
+.tok.sel{outline:2px solid var(--A);outline-offset:1px}
+.strip.pick .tok{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+<noscript><div class="card">This page needs JavaScript. Open it in a normal web browser (Edge, Chrome or Firefox), not in an editor preview.</div></noscript>
+<div class="card" id="err" style="display:none;border-color:#c2410c"></div>
+<header>
+  <div class="kicker">Transformer encoder</div>
+  <h1>Attention viewer</h1>
+  <div class="muted" id="meta"></div>
+</header>
+
+<div class="card">
+  <h2>How to read this</h2>
+  <ul class="small">
+    <li>An attention map has one row per token that is <b>reading</b> and one column per token it <b>reads from</b>. Each row adds up to 1: it says where that token takes its information from.</li>
+    <li>Every layer has several <b>heads</b>, each with its own map. Layer by layer, the tokens mix their information, so later layers describe words in context.</li>
+    <li>The query and the passage are encoded <b>separately</b>. Tokens only exchange information inside one text, never between the question and the passage.</li>
+    <li><b>Rollout</b> multiplies the layers together, with the residual connection included. It estimates how much of each input token has reached each position after the chosen layer. It is a simplification, not an exact attribution.</li>
+    <li><code>[CLS]</code> and <code>[SEP]</code> are marker tokens at the start and end of every text. Heads park their spare weight there, so they often dominate the maps. Tick <b>Ignore [CLS] and [SEP]</b> to hide them and see how the words attend to each other.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <div class="tabs" id="tabs"></div>
+  <div class="controls">
+    <label>Layer <input type="range" id="layer" min="1" value="1"> <b id="layerLabel"></b></label>
+    <label>Head <select id="head"></select><button type="button" class="step" id="headPrev" title="Previous head" aria-label="Previous head">&#9664;</button><button type="button" class="step" id="headNext" title="Next head" aria-label="Next head">&#9654;</button></label>
+    <label><input type="checkbox" id="rollout"> Combine layers 1 to the chosen layer (rollout)</label>
+    <label><input type="checkbox" id="words"> Ignore [CLS] and [SEP] (each row is renormalised over the words)</label>
+  </div>
+  <div class="small muted" id="what" style="margin-top:8px"><b>Nothing is drawn yet.</b> If this message stays, scripts are blocked in this viewer (typical for editor previews). Open the file in Edge, Chrome or Firefox.</div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Attention map</h2>
+    <div class="small muted">Rows read from columns. Click a row to choose the reading token.</div>
+    <div class="scroll" style="margin-top:8px"><canvas id="heat"></canvas></div>
+    <div class="status" id="status"></div>
+    <div class="small muted" id="legend"></div>
+  </div>
+  <div>
+    <div class="card" style="margin-top:16px">
+      <h2>Where does one token read from?</h2>
+      <div class="small muted" id="selInfo"></div>
+      <div class="strip pick" id="tokStrip"></div>
+      <div class="small" id="topRead"></div>
+    </div>
+    <div class="card">
+      <h2>Which tokens end up in the embedding?</h2>
+      <div class="small muted" id="embInfo"></div>
+      <div class="strip" id="embStrip"></div>
+      <div class="small" id="topEmb"></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>All layers and heads at a glance</h2>
+  <div class="small muted">Each square is one head (columns, numbered from 0) in one layer (rows, layer 1 at the top). Darker means a higher value, scaled separately for each map. Click any square to open that head. These maps always use the raw weights, so the <i>Ignore [CLS] and [SEP]</i> switch does not change them.</div>
+  <div class="controls" style="margin-top:6px">
+    <label><input type="checkbox" id="showInt" checked> Show the combined "Interesting" map</label>
+  </div>
+  <div class="grids" id="grids"></div>
+  <div class="status" id="gridStatus"></div>
+  <ul class="small" id="metricList"></ul>
+</div>
+</div>
+
+<script>
+window.addEventListener('error', e => {
+  const box = document.getElementById('err');
+  box.style.display = 'block';
+  box.textContent = /__DATA/.test(e.message)
+    ? 'This is the template, not the finished page. Run scripts/visualize_attention.py and open outputs/attention.html instead.'
+    : 'Script error: ' + e.message + ' (line ' + e.lineno + ')';
+});
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const L = D.layers, H = D.heads;
+const S = {t: 0, layer: L - 1, head: 'mean', rollout: false, words: false, sel: 0};
+const METRICS = [
+  {key: 'focus', title: 'Focus', info: 'how sharply a token puts its weight on one token (1 = all of it on one token, 0 = spread evenly)'},
+  {key: 'special', title: 'On [CLS] and [SEP]', info: 'share of the weight that lands on the special tokens'},
+  {key: 'local', title: 'Self and neighbours', info: 'share of the weight that stays on the token itself and the tokens right next to it'},
+  {key: 'dist', title: 'Reading distance', info: 'average distance to the tokens it reads from, as a share of the text length'},
+  {key: 'interest', title: 'Interesting', info: 'high when each word reads sharply from a word far away, and different words read from different words. Ignoring [CLS] and [SEP], it is computed in four steps', formula: ['1. wordScore = sharpness \u00d7 distantShare', '2. favourite = the distant word this word reads most', '3. voteEvenness = how evenly the favourites are spread over the words (each favourite counts wordScore votes)', '4. Interesting = average of wordScore over all words \u00d7 voteEvenness', 'sharpness: 0 = attention spread over all words, 1 = all on one word', 'distantShare: share of the attention that lands on words 2 or more positions away', 'voteEvenness: 0 = everyone has the same favourite, 1 = favourites spread evenly']}
+];
+
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const rgb = hex => { const h = hex.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const q = tok => '\u201c' + tok.trim() + '\u201d';
+
+/* ---- data ----
+   For every layer and head a text has a square matrix of attention weights:
+   row = the token that reads, column = the token it reads from, each row adds up to 1.
+   Matrices are stored flat (row * tokenCount + column).
+   Each text keeps two variants of its weights: with every token, and with [CLS] and [SEP]
+   removed (each row renormalised over the word columns). */
+function currentText() {
+  const text = D.texts[S.t];
+  if (!text.variants) {
+    const tokenCount = text.tokenCount = text.tokens.length;
+    const weightCount = L * H * tokenCount * tokenCount, bytes = atob(text.attn);
+    const allTokens = new Float32Array(weightCount), wordsOnly = new Float32Array(weightCount);
+    for (let k = 0; k < weightCount; k++) {
+      allTokens[k] = (bytes.charCodeAt(2 * k) + 256 * bytes.charCodeAt(2 * k + 1)) / D.quant;
+    }
+    for (let row = 0; row < weightCount / tokenCount; row++) {
+      const rowStart = row * tokenCount;
+      let weightOnWords = 0;
+      for (let col = 0; col < tokenCount; col++) if (!text.special[col]) weightOnWords += allTokens[rowStart + col];
+      if (weightOnWords > 1e-6) {
+        for (let col = 0; col < tokenCount; col++) {
+          if (!text.special[col]) wordsOnly[rowStart + col] = allTokens[rowStart + col] / weightOnWords;
+        }
+      }
+    }
+    const makeVariant = weights => ({weights, layerAverages: {}, rollouts: null});
+    text.variants = [makeVariant(allTokens), makeVariant(wordsOnly)];
+    text.headMetrics = null;
+  }
+  return text;
+}
+const activeVariant = text => text.variants[S.words ? 1 : 0];
+function headMatrix(text, variant, layer, head) {
+  const matrixSize = text.tokenCount * text.tokenCount, start = (layer * H + head) * matrixSize;
+  return variant.weights.subarray(start, start + matrixSize);
+}
+function layerAverage(text, variant, layer) {
+  if (!variant.layerAverages[layer]) {
+    const average = new Float32Array(text.tokenCount * text.tokenCount);
+    for (let head = 0; head < H; head++) {
+      const matrix = headMatrix(text, variant, layer, head);
+      for (let k = 0; k < average.length; k++) average[k] += matrix[k] / H;
+    }
+    variant.layerAverages[layer] = average;
+  }
+  return variant.layerAverages[layer];
+}
+/* Rollout: how much of each input token has reached each position after layer 1..l.
+   Each layer passes on half of its (head-averaged) attention plus half residual connection. */
+function rollout(text, variant) {
+  if (variant.rollouts) return variant.rollouts;
+  const n = text.tokenCount;
+  let cumulative = new Float32Array(n * n);
+  for (let i = 0; i < n; i++) cumulative[i * n + i] = 1;
+  variant.rollouts = [];
+  for (let layer = 0; layer < L; layer++) {
+    const attention = layerAverage(text, variant, layer), next = new Float32Array(n * n);
+    for (let reader = 0; reader < n; reader++) for (let via = 0; via < n; via++) {
+      const step = 0.5 * attention[reader * n + via] + (reader === via ? 0.5 : 0);
+      if (step === 0) continue;
+      for (let origin = 0; origin < n; origin++) next[reader * n + origin] += step * cumulative[via * n + origin];
+    }
+    cumulative = next;
+    variant.rollouts.push(cumulative);
+  }
+  return variant.rollouts;
+}
+function shownMatrix(text) {
+  const variant = activeVariant(text);
+  if (S.rollout) return rollout(text, variant)[S.layer];
+  return S.head === 'mean' ? layerAverage(text, variant, S.layer) : headMatrix(text, variant, S.layer, S.head);
+}
+/* One value per head (index layer * H + head) for each metric in METRICS.
+   Always computed on the raw weights (all tokens), whatever the Ignore switch says. */
+function computeHeadMetrics(text) {
+  if (text.headMetrics) return text.headMetrics;
+  const raw = text.variants[0], n = text.tokenCount;
+  const wordCount = text.special.filter(isSpecial => !isSpecial).length;
+  const maxEntropy = Math.log(Math.max(n, 2)), maxWordEntropy = Math.log(Math.max(wordCount, 2));
+  const result = {focus: [], special: [], local: [], dist: [], interest: []};
+  for (let layer = 0; layer < L; layer++) for (let head = 0; head < H; head++) {
+    const attention = headMatrix(text, raw, layer, head);
+    let focusSum = 0, weightOnSpecial = 0, weightOnSelfAndNeighbours = 0, distanceSum = 0, interestSum = 0;
+    const votes = new Float64Array(n);   // votes[j] = score of the words whose favourite distant word is j
+    for (let reader = 0; reader < n; reader++) {
+      const rowStart = reader * n;
+      let entropy = 0, weightOnWords = 0, weightOnDistantWords = 0;
+      for (let source = 0; source < n; source++) {
+        const weight = attention[rowStart + source], gap = Math.abs(reader - source);
+        if (weight > 0) entropy -= weight * Math.log(weight);
+        if (text.special[source]) weightOnSpecial += weight;
+        else {
+          weightOnWords += weight;
+          if (gap > 1) weightOnDistantWords += weight;
+        }
+        if (gap <= 1) weightOnSelfAndNeighbours += weight;
+        distanceSum += weight * gap;
+      }
+      focusSum += 1 - entropy / maxEntropy;
+      if (text.special[reader] || weightOnWords <= 1e-6) continue;
+
+      // Interesting, for one word: how sharply it reads the words (focus among words only)
+      // times the weight it puts on distant words.
+      let wordEntropy = 0;
+      for (let source = 0; source < n; source++) {
+        const share = attention[rowStart + source] / weightOnWords;
+        if (!text.special[source] && share > 0) wordEntropy -= share * Math.log(share);
+      }
+      const wordScore = (1 - wordEntropy / maxWordEntropy) * weightOnDistantWords;
+      interestSum += wordScore;
+
+      // The word votes, with its score, for the distant word it reads most.
+      if (weightOnDistantWords > 1e-6) {
+        let favourite = -1, favouriteWeight = 0;
+        for (let source = 0; source < n; source++) {
+          const weight = attention[rowStart + source];
+          if (!text.special[source] && Math.abs(reader - source) > 1 && weight > favouriteWeight) {
+            favouriteWeight = weight;
+            favourite = source;
+          }
+        }
+        if (favourite >= 0) votes[favourite] += wordScore;
+      }
+    }
+    let totalVotes = 0, voteEntropy = 0;
+    for (let source = 0; source < n; source++) totalVotes += votes[source];
+    if (totalVotes > 0) {
+      for (let source = 0; source < n; source++) {
+        if (votes[source] > 0) voteEntropy -= (votes[source] / totalVotes) * Math.log(votes[source] / totalVotes);
+      }
+    }
+    const voteEvenness = voteEntropy / maxWordEntropy;   // 0 = one favourite for everyone, 1 = evenly spread
+
+    result.focus.push(focusSum / n);
+    result.special.push(weightOnSpecial / n);
+    result.local.push(weightOnSelfAndNeighbours / n);
+    result.dist.push(n > 1 ? distanceSum / n / (n - 1) : 0);
+    result.interest.push(wordCount ? interestSum / wordCount * voteEvenness : 0);
+  }
+  return text.headMetrics = result;
+}
+/* Share of the final embedding that traces back to each input token (sums to 1). */
+function embeddingShares(text) {
+  const n = text.tokenCount, finalRollout = rollout(text, activeVariant(text))[L - 1];
+  const shares = new Float32Array(n);
+  if (D.pooling === 'cls') {
+    for (let origin = 0; origin < n; origin++) shares[origin] = finalRollout[origin];   // row 0 = the [CLS] position
+  } else {
+    for (let position = 0; position < n; position++) {
+      for (let origin = 0; origin < n; origin++) shares[origin] += finalRollout[position * n + origin] / n;
+    }
+  }
+  let total = 0;
+  for (const share of shares) total += share;
+  return shares.map(share => share / (total || 1));
+}
+
+
+/* ---- drawing ---- */
+function setup(cv, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return ctx;
+}
+const HEAT = {lw: 112, th: 100, cell: 12};
+function drawHeat(t) {
+  const n = t.tokenCount, M = shownMatrix(t), cell = Math.max(10, Math.min(22, Math.floor(560 / n)));
+  const longest = Math.max(...t.tokens.map(x => Math.min(14, x.trim().length)));
+  Object.assign(HEAT, {cell, th: Math.round(longest * Math.min(11, cell) * 0.62) + 12});
+  const {lw, th} = HEAT, cv = $('heat'), ctx = setup(cv, lw + n * cell + 2, th + n * cell + 2);
+  const acc = rgb(css('--B')), hot = css('--A'), ink = css('--ink'), muted = css('--muted');
+  let mx = 0; for (const v of M) if (v > mx) mx = v;
+  mx = mx || 1;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    ctx.fillStyle = rgba(acc, Math.sqrt(Math.min(1, M[i * n + j] / mx)));
+    ctx.fillRect(lw + j * cell, th + i * cell, cell - 1, cell - 1);
+  }
+  ctx.font = `${Math.min(11, cell)}px ui-monospace,Menlo,monospace`; ctx.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const label = t.tokens[i].trim().slice(0, 14);
+    ctx.fillStyle = t.special[i] ? muted : ink;
+    ctx.textAlign = 'right'; ctx.fillText(label, lw - 5, th + i * cell + cell / 2);
+    ctx.save(); ctx.translate(lw + i * cell + cell / 2, th - 5); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'left'; ctx.fillText(label, 0, 0); ctx.restore();
+  }
+  ctx.strokeStyle = hot; ctx.lineWidth = 2;
+  ctx.strokeRect(lw - 1, th + S.sel * cell - 1, n * cell + 1, cell + 1);
+  $('legend').textContent = `Strongest cell = ${mx.toFixed(2)}. Colour follows the square root of weight / largest weight, so small weights stay visible next to [CLS] and [SEP], which often take most of the weight. Hover a cell for the exact value.`;
+}
+function strip(el, t, w, pick, scale) {
+  const mx = scale || Math.max(...w) || 1, acc = rgb(css('--B'));
+  el.textContent = '';
+  t.tokens.forEach((tok, j) => {
+    const lead = tok.length - tok.trimStart().length;
+    if (lead) el.appendChild(document.createTextNode(tok.slice(0, lead)));
+    const s = document.createElement('span');
+    s.className = 'tok' + (t.special[j] ? ' sp' : '') + (pick && j === S.sel ? ' sel' : '');
+    s.textContent = tok.slice(lead);
+    s.style.background = rgba(acc, 0.8 * Math.sqrt(Math.min(1, w[j] / mx)));
+    s.title = pick ? w[j].toFixed(3) : (w[j] * 100).toFixed(1) + '%';
+    if (pick) s.onclick = () => { S.sel = j; render(); };
+    el.appendChild(s);
+  });
+}
+function topList(t, w, fmt) {
+  return [...w.keys()].sort((a, b) => w[b] - w[a]).slice(0, 5).map(j => `${q(t.tokens[j])} ${fmt(w[j])}`).join(' \u00b7 ');
+}
+function drawTokens(t) {
+  const n = t.tokenCount, row = shownMatrix(t).subarray(S.sel * n, S.sel * n + n);
+  $('selInfo').textContent = `Reading token: ${q(t.tokens[S.sel])}. Stronger shading marks the tokens it takes more information from. Click any token to change it.`;
+  strip($('tokStrip'), t, row, true);
+  $('topRead').textContent = 'Strongest: ' + topList(t, row, v => v.toFixed(2));
+}
+function drawEmbedding(t) {
+  const w = embeddingShares(t);
+  const how = D.pooling === 'cls' ? 'the [CLS] position is used as the embedding' : 'the positions are averaged to get the embedding';
+  let special = 0, words = 0;
+  w.forEach((v, j) => { if (t.special[j]) special += v; else words = Math.max(words, v); });
+  $('embInfo').textContent = `Pooling is "${D.pooling}": ${how}. Shading shows the share of the embedding that traces back to each input token through all ${L} layers (rollout).` + (S.words ? ' [CLS] and [SEP] are ignored in this view, so they get no share.' : ` Special tokens take ${(special * 100).toFixed(0)}% of it.`) + ' The shading is scaled to the largest word token so the words stay readable.';
+  strip($('embStrip'), t, w, false, words);
+  $('topEmb').textContent = 'Largest shares: ' + topList(t, w, v => (v * 100).toFixed(1) + '%');
+}
+const GRID = {cell: 16, lw: 24, th: 18};
+function buildGrids() {
+  METRICS.forEach(mt => {
+    const box = document.createElement('div'), title = document.createElement('h3');
+    const cv = document.createElement('canvas'), legend = document.createElement('div');
+    box.className = 'gridbox'; box.id = 'box-' + mt.key; title.textContent = mt.title;
+    cv.id = 'grid-' + mt.key; legend.className = 'small muted'; legend.id = 'lg-' + mt.key;
+    box.append(title, cv, legend); $('grids').appendChild(box);
+    cv.onclick = e => {
+      const c = gridCell(cv, e);
+      if (!c) return;
+      S.layer = c[0]; S.head = c[1]; S.rollout = false;
+      $('layer').value = c[0] + 1; $('head').value = c[1]; $('rollout').checked = false; render();
+    };
+    cv.onmousemove = e => {
+      const c = gridCell(cv, e), all = computeHeadMetrics(currentText());
+      $('gridStatus').textContent = !c ? '' : `Layer ${c[0] + 1}, head ${c[1]}: ` + METRICS
+        .filter(m => m.key !== 'interest' || $('showInt').checked)
+        .map(m => `${m.title} ${all[m.key][c[0] * H + c[1]].toFixed(2)}`).join(' \u00b7 ');
+    };
+    cv.onmouseleave = () => { $('gridStatus').textContent = ''; };
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = mt.title; li.append(b, ': ' + mt.info + (mt.formula ? ':' : '.'));
+    if (mt.formula) {
+      const pre = document.createElement('div'); pre.className = 'formula';
+      mt.formula.forEach(s => { const c = document.createElement('code'); c.textContent = s; pre.appendChild(c); });
+      li.appendChild(pre);
+    }
+    $('metricList').appendChild(li);
+  });
+}
+function gridCell(cv, e) {
+  const [x, y] = pos(cv, e), h = Math.floor((x - GRID.lw) / GRID.cell), l = Math.floor((y - GRID.th) / GRID.cell);
+  return h < 0 || h >= H || l < 0 || l >= L ? null : [l, h];
+}
+function drawGrid(t) {
+  const all = computeHeadMetrics(t), {cell, lw, th} = GRID;
+  const acc = rgb(css('--B')), hot = css('--A'), muted = css('--muted');
+  $('box-interest').style.display = $('showInt').checked ? '' : 'none';
+  METRICS.forEach(mt => {
+    const m = all[mt.key], ctx = setup($('grid-' + mt.key), lw + H * cell + 2, th + L * cell + 2);
+    const lo = Math.min(...m), hi = Math.max(...m), span = hi - lo || 1;
+    ctx.font = '10px ui-monospace,Menlo,monospace'; ctx.textBaseline = 'middle'; ctx.fillStyle = muted;
+    ctx.textAlign = 'center';
+    for (let h = 0; h < H; h++) ctx.fillText(String(h), lw + h * cell + cell / 2, th / 2);
+    ctx.textAlign = 'right';
+    for (let l = 0; l < L; l++) {
+      ctx.fillStyle = muted; ctx.fillText(String(l + 1), lw - 4, th + l * cell + cell / 2);
+      for (let h = 0; h < H; h++) {
+        ctx.fillStyle = rgba(acc, 0.08 + 0.92 * (m[l * H + h] - lo) / span);
+        ctx.fillRect(lw + h * cell, th + l * cell, cell - 2, cell - 2);
+      }
+    }
+    ctx.strokeStyle = hot; ctx.lineWidth = 2;
+    if (S.rollout || S.head === 'mean') ctx.strokeRect(lw - 1, th + S.layer * cell - 1, H * cell, cell);
+    else ctx.strokeRect(lw + S.head * cell - 1, th + S.layer * cell - 1, cell, cell);
+    $('lg-' + mt.key).textContent = `${lo.toFixed(2)} (light) to ${hi.toFixed(2)} (dark)`;
+  });
+}
+function what() {
+  const l = S.layer + 1, w = S.words ? ' [CLS] and [SEP] ignored: each row is renormalised over the words.' : '';
+  if (S.rollout) return `Rollout through layers 1\u2013${l}: how much of each input token has reached each position after layer ${l}.` + w;
+  return (S.head === 'mean' ? `Layer ${l}, average of all ${H} heads.` : `Layer ${l}, head ${S.head}.`) + w;
+}
+function render() {
+  const t = currentText();
+  $('layerLabel').textContent = `${S.layer + 1} / ${L}`;
+  $('head').disabled = S.rollout;
+  $('headPrev').disabled = $('headNext').disabled = S.rollout;
+  $('head').value = S.head;
+  $('what').textContent = what();
+  drawHeat(t); drawTokens(t); drawEmbedding(t); drawGrid(t);
+}
+
+/* ---- wiring ---- */
+function selectText(i) {
+  S.t = i;
+  const t = currentText();
+  S.sel = D.pooling === 'cls' ? 0 : Math.max(0, t.special.indexOf(false));
+  [...$('tabs').children].forEach((b, k) => b.classList.toggle('on', k === i));
+  render();
+}
+function pos(cv, e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+$('meta').textContent = `${D.model} \u00b7 ${L} layers \u00b7 ${H} heads \u00b7 pooling: ${D.pooling}`;
+D.texts.forEach((t, i) => {
+  const b = document.createElement('button'); b.textContent = t.label; b.onclick = () => selectText(i); $('tabs').appendChild(b);
+});
+const layer = $('layer'); layer.max = L; layer.value = L;
+layer.oninput = () => { S.layer = +layer.value - 1; render(); };
+const head = $('head');
+head.add(new Option('average of all heads', 'mean'));
+for (let h = 0; h < H; h++) head.add(new Option('head ' + h, h));
+head.onchange = () => { S.head = head.value === 'mean' ? 'mean' : +head.value; render(); };
+/* the arrows walk through: average, head 0 ... head H-1, and wrap around */
+const stepHead = d => {
+  const k = (S.head === 'mean' ? 0 : S.head + 1) + d, n = H + 1, m = ((k % n) + n) % n;
+  S.head = m === 0 ? 'mean' : m - 1; render();
+};
+$('headPrev').onclick = () => stepHead(-1);
+$('headNext').onclick = () => stepHead(1);
+$('rollout').onchange = e => { S.rollout = e.target.checked; render(); };
+$('words').onchange = e => { S.words = e.target.checked; render(); };
+$('showInt').onchange = () => render();
+
+$('heat').onmousemove = e => {
+  const t = currentText(), [x, y] = pos($('heat'), e), j = Math.floor((x - HEAT.lw) / HEAT.cell), i = Math.floor((y - HEAT.th) / HEAT.cell);
+  $('status').textContent = i >= 0 && j >= 0 && i < t.tokenCount && j < t.tokenCount
+    ? `${q(t.tokens[i])} reads from ${q(t.tokens[j])}: ${shownMatrix(t)[i * t.tokenCount + j].toFixed(3)}` : '';
+};
+$('heat').onclick = e => {
+  const t = currentText(), [, y] = pos($('heat'), e), i = Math.floor((y - HEAT.th) / HEAT.cell);
+  if (i >= 0 && i < t.tokenCount) { S.sel = i; render(); }
+};
+matchMedia('(prefers-color-scheme: dark)').onchange = render;
+buildGrids();
+selectText(0);
+</script>
+</body>
+</html>
