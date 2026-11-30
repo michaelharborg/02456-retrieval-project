@@ -15,6 +15,7 @@ class HFEncoder(nn.Module):
         pooling_type: str = "cls",
         freeze: bool = False,
         collect_attention: bool = False,
+        gradient_checkpointing: bool = True,
     ):
         super().__init__()
         if pooling_type not in ("cls", "mean", "max"):
@@ -29,7 +30,7 @@ class HFEncoder(nn.Module):
         if freeze:
             for param in self.model.parameters():
                 param.requires_grad = False
-        else:
+        elif gradient_checkpointing:
             # Recompute activations so two trainable BERT towers fit in 6 GB.
             self.model.gradient_checkpointing_enable()
 

@@ -24,6 +24,7 @@ def build_towers(cfg, tokenizer: PreTrainedTokenizer):
             model_name=cfg.model.model_name,
             pooling_type=cfg.model.pooling_type,
             freeze=cfg.model.freeze,
+            gradient_checkpointing=cfg.model.get("gradient_checkpointing", True),
         )
         if getattr(cfg.model, "shared", False):
             return query_encoder, query_encoder
@@ -31,6 +32,7 @@ def build_towers(cfg, tokenizer: PreTrainedTokenizer):
             model_name=cfg.model.model_name,
             pooling_type=cfg.model.pooling_type,
             freeze=cfg.model.freeze,
+            gradient_checkpointing=cfg.model.get("gradient_checkpointing", True),
         )
         return query_encoder, document_encoder
 
