@@ -3,22 +3,44 @@ from scipy.sparse import lil_matrix
 
 from src.data_utils.document import Document
 from src.retrievers.base_retriever import Retriever
+from src.retrievers.cache import cache_path, fingerprint, load_pickle, save_pickle
 
 
 class TFIDF(Retriever):
+    # Attributes computed from the corpus; these are what the cache stores.
+    cached_attributes = ("corpus_vocabulary", "term_to_index", "idf", "tfidf_matrix")
 
-    def __init__(self, documents: list[dict] = None, index_path: str = None) -> None:
+    def __init__(self, documents: list[dict] = None, index_path: str = None, cache_dir: str = None) -> None:
+        """With `cache_dir`, the vocabulary and matrices are saved there on the first run and reloaded after."""
         super(TFIDF, self).__init__(documents, index_path)
+        path = None
+        if cache_dir is not None:
+            path = cache_path(cache_dir, "tfidf" if type(self) == TFIDF else type(self).__name__.lower(),
+                              fingerprint(self.index.GetDocuments(), *self.CacheSettings()))
+        cached = load_pickle(path) if path else None
+        if cached is not None and set(cached) == set(self.cached_attributes):
+            for name, value in cached.items():
+                setattr(self, name, value)
+            return
+        self.BuildIndexState()
+        if path:
+            save_pickle(path, {name: getattr(self, name) for name in self.cached_attributes})
+
+    def CacheSettings(self) -> tuple:
+        """Settings (besides the corpus) that change what gets cached."""
+        return ()
+
+    def BuildCorpusVocabulary(self) -> None:
         self.corpus_vocabulary = self.GetCorpusVocabulary()
         self.term_to_index = {}
         sorted_terms = sorted(self.corpus_vocabulary)
         for column, term in enumerate(sorted_terms):
             self.term_to_index[term] = column
 
-        # Only run if we are in TFIDF class
-        if type(self) == TFIDF:
-            self.idf = self.GetInverseDocumentFrequencies()
-            self.tfidf_matrix = self.GetDocumentsTFIDFVectors()
+    def BuildIndexState(self) -> None:
+        self.BuildCorpusVocabulary()
+        self.idf = self.GetInverseDocumentFrequencies()
+        self.tfidf_matrix = self.GetDocumentsTFIDFVectors()
 
     def PreprocessText(self, text: str) -> list[str]:
         """

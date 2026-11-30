@@ -25,21 +25,24 @@ def main(cfg):
     ### Load a dataset
     corpus = Corpus(dataset_name=cfg.dataset.name, base_dir=f'{cfg.base_path}/retrieval_data')
 
-    ### Initialize the configured retriever
+    ### Initialize the configured retriever (index/embeddings are cached in cfg.cache_dir; set it to null to disable)
+    cache_dir = cfg.get('cache_dir')
     if cfg.retriever.method == 'bm25':
         retriever = BM25(
             documents=corpus.all_documents,
             k1=cfg.retriever.k1,
             b=cfg.retriever.b,
+            cache_dir=cache_dir,
         )
     elif cfg.retriever.method == 'tf-idf':
-        retriever = TFIDF(documents=corpus.all_documents)
+        retriever = TFIDF(documents=corpus.all_documents, cache_dir=cache_dir)
     elif cfg.retriever.method == 'dpr':
         retriever = DPR.from_checkpoint(
             corpus.all_documents,
             cfg.retriever.checkpoint_dir,
             batch_size=cfg.retriever.batch_size,
             device=cfg.device,
+            cache_dir=cache_dir,
         )
     else:
         raise ValueError(f'Unsupported retriever: {cfg.retriever.method}')

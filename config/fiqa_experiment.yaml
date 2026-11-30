@@ -7,6 +7,7 @@ defaults:
 device: cpu
 base_path: "."
 top_k: 10
+cache_dir: "${base_path}/retrieval_data/cache"  # saved index / passage embeddings; set to null to disable
 
 # Keep Hydra in the current directory to ensure relative paths are correct
 hydra:

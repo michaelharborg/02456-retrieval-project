@@ -13,10 +13,19 @@ def bm25_term_score(term_count,document_length,average_document_length,document_
     return score
 
 class BM25(TFIDF):
-    def __init__(self, documents: list[dict] = None, index_path: str = None, k1: float = 1.5, b: float = 0.75) -> None:
-        super(BM25, self).__init__(documents, index_path)
+    cached_attributes = ("corpus_vocabulary", "term_to_index", "bm25_matrix")
+
+    def __init__(self, documents: list[dict] = None, index_path: str = None, k1: float = 1.5, b: float = 0.75,
+                 cache_dir: str = None) -> None:
         self.k1 = k1
         self.b = b
+        super(BM25, self).__init__(documents, index_path, cache_dir)
+
+    def CacheSettings(self) -> tuple:
+        return (self.k1, self.b)
+
+    def BuildIndexState(self) -> None:
+        self.BuildCorpusVocabulary()
         self.bm25_matrix = self.GetDocumentBM25Vectors()
 
     def GetDocumentLengths(self):
