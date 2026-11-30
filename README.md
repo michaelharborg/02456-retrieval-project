@@ -21,6 +21,9 @@ This repository was made for the final project in [02456 Deep Learning](https://
    * [Hard-negative mining](#hard-negative-mining)
    * [Training DPR](#training-dpr)
    * [Evaluation](#evaluation)
+   * [Caching](#caching)
+   * [Comparing retrievers on single questions](#comparing-retrievers-on-single-questions)
+   * [Attention viewer](#attention-viewer)
    * [Tests](#tests)
 - [Repository structure](#repository-structure)
 <!-- TOC end -->
@@ -303,7 +306,43 @@ python scripts/training_run_data.py evaluate --methods dpr --checkpoint out/hub/
 ```
 
 > [!WARNING]
-> DPR evaluation encodes the whole corpus first: about 17k passages for FiQA and 21k for SQuAD at up to 512 tokens. Use `--device cuda` when a GPU is available.
+> DPR evaluation encodes the whole corpus first: about 17k passages for FiQA and 21k for SQuAD at up to 512 tokens. Use `--device cuda` when a GPU is available. `main.py` and `scripts/compare_retrievers.py` save the result (see Caching below), so only the first run pays for it.
+
+### Caching
+Building a TF-IDF or BM25 index and encoding the corpus with DPR is the slow part of every `main.py` and `scripts/compare_retrievers.py` run. Both now save it to `retrieval_data/cache/` (git-ignored) on the first run and load it on the next ones:
+- TF-IDF and BM25 store the vocabulary and matrices.
+- DPR stores the passage embeddings (`document_embeddings`) of one checkpoint.
+
+Each file is named after a hash of the corpus text and ids, the retriever settings (k1 and b for BM25, the maximum passage length for DPR) and, for DPR, the name, size and modification time of the weight files. Changing the corpus, a parameter or the checkpoint therefore builds a new file instead of reusing a stale one, and old files are never deleted, so clear the folder now and then. Files are written atomically, and an unreadable one is rebuilt.
+```bash
+python main.py cache_dir=null                    # do not read or write the cache
+python main.py cache_dir=/scratch/cache          # keep it somewhere else
+```
+`compare_retrievers.py` takes `--cache-dir` and `--no-cache` instead. `scripts/training_run_data.py` and `scripts/mine_hard_negatives.py` do not use the cache.
+
+### Comparing retrievers on single questions
+`scripts/compare_retrievers.py` prints the top k of TF-IDF, BM25 and DPR for individual questions, next to the gold passages. Gold passages are labelled G1, G2, ... and highlighted wherever they appear in a ranking, with the rank of the first hit and nDCG@k for each method. DPR needs a checkpoint (default `out/full/hf_mean`) and is skipped with a message if there is none.
+```bash
+python scripts/compare_retrievers.py                          # 3 random test questions
+python scripts/compare_retrievers.py --index 12 40            # specific test questions
+python scripts/compare_retrievers.py --find dpr-wins          # DPR finds a gold passage in the top k, BM25 does not
+python scripts/compare_retrievers.py --query "How do index funds work?"   # your own question, no gold passages
+python scripts/compare_retrievers.py --interactive            # type a question, a test index, or r for a random one
+```
+`--find` also takes `bm25-wins` and `both-miss`, which need BM25 and DPR both loaded. Other options: `--dataset squad`, `--methods tfidf bm25 dpr` (any subset), `--k`, `--chars` (characters shown per passage), `--device`, `--no-color`. The first run builds and caches the indexes and passage embeddings, so it is slow.
+
+### Attention viewer
+Write a self-contained HTML page that shows how the tokens of one text exchange information inside a trained encoder. It needs a checkpoint folder (the default is `out/full/hf_mean`, the folder the training command above writes) and uses a test question and its first gold passage unless told otherwise:
+```bash
+python scripts/visualize_attention.py                                  # random test question, opens the page in a browser
+python scripts/visualize_attention.py --index 302 --no-open            # a specific question, only write the file
+python scripts/visualize_attention.py --text "How do index funds work?" --text "An index fund tracks a market index."
+```
+The page is written to `outputs/attention.html`, which is git-ignored. Open that file, not `scripts/attention_template.html`, which is only the template. On a machine without a browser, such as a cluster node, pass `--no-open` and copy the file to your own machine.
+
+The page has one attention map per layer and head (with the head average and a rollout across layers), a switch to ignore `[CLS]` and `[SEP]`, a view of which input tokens end up in the embedding, and an overview of all layers and heads. The overview colours every head by focus, weight on the special tokens, weight on the token itself and its neighbours, reading distance, and a combined "Interesting" score for heads where different words each read sharply from a different distant word. The query and the passage are encoded separately, so tokens only exchange information within one text.
+
+The attention weights come from an fp32 forward pass with the eager attention implementation, which needs a `transformers` version that has `set_attn_implementation`. Only the ModernBERT checkpoint has been tried.
 
 ### Tests
 ```bash
@@ -316,10 +355,13 @@ config/                 Hydra configs: experiments, datasets, retrievers and enc
 experiments/            committed logs and metrics of every run
 scripts/
 ├── mine_hard_negatives.py      BM25 hard negatives for the training questions
-└── training_run_data.py        evaluation at k = 1, 5, 10, 20
+├── training_run_data.py        evaluation at k = 1, 5, 10, 20
+├── compare_retrievers.py       top k of TF-IDF, BM25 and DPR for single questions
+├── visualize_attention.py      writes the attention viewer page for a checkpoint
+└── attention_template.html     the page that visualize_attention.py fills with data
 src/
 ├── data_utils/         dataset download, corpus build, query and document classes
-├── retrievers/         TF-IDF, BM25 and DPR retrievers; encoders and pooling in models/
+├── retrievers/         TF-IDF, BM25 and DPR retrievers, the on-disk cache; encoders and pooling in models/
 ├── training/           loss, pair and question datasets, collators, trainer
 └── evaluation/         recall, precision, MRR and nDCG
 tests/                  pytest suite
