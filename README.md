@@ -336,7 +336,7 @@ Write a self-contained HTML page that shows how the tokens of one text exchange 
 ```bash
 python scripts/visualize_attention.py                                  # random test question, opens the page in a browser
 python scripts/visualize_attention.py --index 302 --no-open            # a specific question, only write the file
-python scripts/visualize_attention.py --text "How do index funds work?" --text "An index fund tracks a market index."
+python scripts/visualize_attention.py --text "The trophy didn't fit into the brown suitcase because it was too big." # nice example
 ```
 The page is written to `outputs/attention.html`, which is git-ignored. Open that file, not `scripts/attention_template.html`, which is only the template. On a machine without a browser, such as a cluster node, pass `--no-open` and copy the file to your own machine.
 
