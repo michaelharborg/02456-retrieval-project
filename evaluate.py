@@ -2,7 +2,6 @@ import os
 import json
 import time
 import random
-import subprocess
 import torch
 import numpy as np
 import hydra
@@ -16,7 +15,7 @@ from src.retrievers.models.bert_encoder import BertEncoder
 from src.retrievers.utils import retrieveTopK
 from src.evaluation.metrics import evaluate_relevancies
 
-SEED = 33
+SEED = 33 #same as used in train
 KS = [1, 5, 10, 20, 50, 100]
 
 def build_dpr(cfg, documents):
@@ -27,7 +26,7 @@ def build_dpr(cfg, documents):
     if encoder_type != "bert":
         model = DPR(cfg, documents)
     else:
-        # DPR carregaria els pesos al seu encoder propi, per això es treuen del config i es carreguen després al BERT
+
         dpr_cfg = OmegaConf.create(OmegaConf.to_container(cfg))
         dpr_cfg.model.pop("query_encoder_weights_path", None)
         dpr_cfg.model.pop("document_encoder_weights_path", None)
@@ -60,14 +59,14 @@ def build_retriever(cfg, documents):
         raise ValueError(f"Unknown retrieval method: {method}")
     return model, name
 
-def get_queries(corpus, split: str):
-    dataset = {"train": corpus.train, "val": corpus.val, "test": corpus.test}[split]
+def get_queries(c, split: str):
+    dataset = {"train": c.train, "val": c.val, "test": c.test}[split]
     if dataset is None:
         return None
     queries = []
     for i in range(dataset.num_rows):
         query_id = dataset["query_id"][i]
-        queries.append(Query(dataset["question"][i], id=query_id, relevant_document_ids=corpus.relevant_ids[query_id]))
+        queries.append(Query(dataset["question"][i], id=query_id, relevant_document_ids=c.relevant_ids[query_id]))
     return queries
 
 @hydra.main(config_path="config", config_name="fiqa_experiment.yaml", version_base=None)
@@ -76,38 +75,46 @@ def main(cfg):
     np.random.seed(SEED)
     torch.manual_seed(SEED)
 
-    corpus = Corpus(dataset_name=cfg.dataset.name, base_dir=f"{cfg.base_path}/retrieval_data")
-    dataset_name = cfg.dataset.name
+    c = Corpus(dataset_name=cfg.dataset.name, base_dir=f"{cfg.base_path}/retrieval_data")
+    ds_name = cfg.dataset.name
 
-    start_time = time.time()
-    model, name = build_retriever(cfg, corpus.all_documents)
+    t_ini = time.time()
+    model, name = build_retriever(cfg, c.all_documents)
     name = cfg.get("run_name", name)
-    index_time = time.time() - start_time
+    t_fi = time.time()
+    index_time = t_fi - t_ini
     n_docs = len(model.index.GetDocuments())
-    print(f"{name}: indexed {n_docs} documents in {index_time:.1f} s")
+    print()
+    print(f"Model: {name}")
+    print(f"Built the index over {n_docs} documents in {index_time:.1f} seconds")
 
     os.makedirs("results/runs", exist_ok=True)
-    commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).decode().strip()        # Per saber amb quina versió del codi s'ha fet cada resultat
 
     for split in ["val", "test"]:
-        queries = get_queries(corpus, split)
+        queries = get_queries(c, split)
         if queries is None:
             continue
 
-        start_time = time.time()
-        retrieved_ids, relevancies = retrieveTopK(model, queries, k=max(KS))
-        search_time = time.time() - start_time
+        t_ini = time.time()
+        ids_retriv, rel = retrieveTopK(model, queries, k=max(KS))
+        t_fi = time.time()
+        search_time = t_fi- t_ini
 
         n_relevant = [query.getNumberOfRelevantDocuments() for query in queries]
-        scores = evaluate_relevancies(relevancies, n_relevant, KS)
-        print(f"{split}: P@1={scores['P@1']:.3f}  R@10={scores['R@10']:.3f}  R@100={scores['R@100']:.3f}  MRR@10={scores['MRR@10']:.3f}")
+        scores = evaluate_relevancies(rel, n_relevant, KS)
+        print()
+        print(f"Results on {split} ({scores['num_queries']} queries, search took {search_time:.1f} seconds):")
+        print(f"P@1= {scores['P@1']:.3f} the first result is correct for {100 * scores['P@1']:.1f}% of the queries")
+        print(f"R@10= {scores['R@10']:.3f}{100 * scores['R@10']:.1f}% of the correct passages are in the top 10")
+        print(f"R@100= {scores['R@100']:.3f}{100 * scores['R@100']:.1f}% of the correct passages are in the top 100")
+        print(f"Hit@10= {scores['Hit@10']:.3f} {100 * scores['Hit@10']:.1f}% of the queries have at least one correct passage in the top 10")
+        print(f"MRR@10= {scores['MRR@10']:.3f} mean of 1/position of the first correct passage (0 if not in the top 10)")
 
-        # Es guarden els ids recuperats per poder comparar mètodes sense tornar a fer la cerca
-        with open(f"results/runs/{dataset_name}_{split}_{name}.json", "w") as f:
-            json.dump({query.id: ids for query, ids in zip(queries, retrieved_ids)}, f)
+        with open(f"results/runs/{ds_name}_{split}_{name}.json", "w") as f:
+            json.dump({query.id: ids for query, ids in zip(queries, ids_retriv)}, f)
 
         result = {
-            "dataset": dataset_name,
+            "dataset": ds_name,
             "split": split,
             "method": name,
             "metrics": scores,
@@ -115,10 +122,9 @@ def main(cfg):
             "index_time": index_time,
             "search_time": search_time,
             "seed": SEED,
-            "commit": commit,
             "config": OmegaConf.to_container(cfg),
         }
-        with open(f"results/{dataset_name}_{split}_{name}.json", "w") as f:
+        with open(f"results/{ds_name}_{split}_{name}.json", "w") as f:
             json.dump(result, f, indent=2)
 
 if __name__ == "__main__":

@@ -36,10 +36,9 @@
     "num_queries": 500
   },
   "n_docs": 17110,
-  "index_time": 20.500734329223633,
-  "search_time": 0.735081672668457,
+  "index_time": 14.340281009674072,
+  "search_time": 1.4676804542541504,
   "seed": 33,
-  "commit": "bd304b9",
   "config": {
     "device": "cpu",
     "base_path": ".",

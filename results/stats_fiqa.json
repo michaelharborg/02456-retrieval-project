@@ -1,36 +1,33 @@
 {
-  "dataset": "fiqa",
+  "ds": "fiqa",
   "train": {
-    "n_queries": 5500,
-    "n_passages": 14166,
+    "num_queries": 5500,
+    "num_passages": 14166,
     "avg_query_words": 10.79509090909091,
     "avg_passage_words": 182.31434420443316,
     "avg_relevant": 2.5756363636363635,
     "max_relevant": 23,
-    "pct_more_than_1_relevant": 63.29090909090909
+    "more_than_1_relevant": 63.29090909090909
   },
   "val": {
-    "n_queries": 500,
-    "n_passages": 1238,
+    "num_queries": 500,
+    "num_passages": 1238,
     "avg_query_words": 10.966,
     "avg_passage_words": 187.81906300484653,
     "avg_relevant": 2.476,
     "max_relevant": 20,
-    "pct_more_than_1_relevant": 60.0
+    "more_than_1_relevant": 60.0
   },
   "test": {
-    "n_queries": 648,
-    "n_passages": 1706,
+    "num_queries": 648,
+    "num_passages": 1706,
     "avg_query_words": 10.939814814814815,
     "avg_passage_words": 184.35345838218055,
     "avg_relevant": 2.632716049382716,
     "max_relevant": 15,
-    "pct_more_than_1_relevant": 66.0493827160494
+    "more_than_1_relevant": 66.0493827160494
   },
   "n_docs": 17110,
-  "n_unique_texts": 17071,
-  "n_repeated_texts": 3,
-  "n_empty": 38,
   "avg_bert_tokens": 232.23711279953244,
   "pct_truncated": 31.654003506721217
 }

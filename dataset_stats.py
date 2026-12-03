@@ -1,50 +1,47 @@
 import os
 import json
 import numpy as np
-from collections import Counter
 from transformers import BertTokenizerFast
 from src.data_utils.corpus import Corpus
 
 DATASET = "fiqa"
-MAX_TOKENS = 256        # Mateix max_length que fa servir el DPR a encode()
+MAX_TOKENS = 256 #as in DPR
 
-corpus = Corpus(dataset_name=DATASET, base_dir="./retrieval_data")
-stats = {"dataset": DATASET}
+c = Corpus(dataset_name=DATASET, base_dir="./retrieval_data")
+stats = {"ds": DATASET}
 
 all_passages = []
-for split, dataset in [("train", corpus.train), ("val", corpus.val), ("test", corpus.test)]:
-    if dataset is None:
+for split, ds in [("train", c.train), ("val", c.val), ("test", c.test)]:
+    if ds is None:
         continue
-    passages = [passage for passage_list in dataset["text"] for passage in passage_list]       # Cada query té una llista de passatges, s'aplana
+    passages = [p for passage_list in ds["text"] for p in passage_list]       # Cada query té una llista de passatges, s'aplana
     all_passages += passages
-    n_relevant = np.array([len(corpus.relevant_ids[query_id]) for query_id in dataset["query_id"]])
+    n_rel = np.array([len(c.relevant_ids[query_id]) for query_id in ds["query_id"]])
 
     stats[split] = {
-        "n_queries": dataset.num_rows,
-        "n_passages": len(passages),
-        "avg_query_words": float(np.mean([len(q.split()) for q in dataset["question"]])),
+        "num_queries": ds.num_rows,
+        "num_passages": len(passages),
+        "avg_query_words": float(np.mean([len(q.split()) for q in ds["question"]])),
         "avg_passage_words": float(np.mean([len(p.split()) for p in passages])),
-        "avg_relevant": float(n_relevant.mean()),
-        "max_relevant": int(n_relevant.max()),
-        "pct_more_than_1_relevant": 100 * float(np.mean(n_relevant > 1)),
+        "avg_relevant": float(n_rel.mean()),
+        "max_relevant": int(n_rel.max()),
+        "more_than_1_relevant": 100 * float(np.mean(n_rel > 1)),
     }
-    print(f"{split}: {dataset.num_rows} queries, {len(passages)} passages")
+    s = stats[split]
+    print()
+    print(f"Split {split}:")
+    print(f"  {s['num_queries']} queries and {s['num_passages']} relevant passages")
+    print(f"  A query has {s['avg_query_words']:.1f} words on average, a passage {s['avg_passage_words']:.1f} words")
+    print(f"  Each query has {s['avg_relevant']:.2f} relevant passages on average (maximum {s['max_relevant']})")
+    print(f"  {s['more_than_1_relevant']:.1f}% of the queries have more than one relevant passage")
 
-# Textos repetits i buits
-counts = Counter(all_passages)
 stats["n_docs"] = len(all_passages)
-stats["n_unique_texts"] = len(counts)
-stats["n_repeated_texts"] = sum(1 for count in counts.values() if count > 1)
-stats["n_empty"] = sum(1 for passage in all_passages if not passage.strip())
-print(f"docs: {stats['n_docs']}, unique: {stats['n_unique_texts']}, repeated: {stats['n_repeated_texts']}")
+print()
+print(f"The corpus (all splits together) has {stats['n_docs']} passages")
 
-# Quants passatges es tallen al tokenitzar amb BERT
 tokenizer = BertTokenizerFast.from_pretrained("bert-base-uncased")
 token_lengths = np.array([len(ids) for ids in tokenizer(all_passages)["input_ids"]])
 stats["avg_bert_tokens"] = float(token_lengths.mean())
 stats["pct_truncated"] = 100 * float(np.mean(token_lengths > MAX_TOKENS))
-print(f"avg tokens: {stats['avg_bert_tokens']:.1f}, truncated: {stats['pct_truncated']:.1f}%")
-
-os.makedirs("results", exist_ok=True)
-with open(f"results/stats_{DATASET}.json", "w") as f:
-    json.dump(stats, f, indent=2)
+print(f"A passage has {stats['avg_bert_tokens']:.1f} BERT tokens on average")
+print(f"{stats['pct_truncated']:.1f}% of the passages are longer than {MAX_TOKENS} tokens, so the DPR only sees their beginning")

@@ -3,7 +3,6 @@ import json
 import matplotlib.pyplot as plt
 
 SPLIT = 'test'
-# Métodos de la curva: el mejor de cada familia según Recall@10 en validación
 CURVE = {
     'tf-idf': 'TF-IDF',
     'bm25_k11.2_b0.75': 'BM25',
@@ -21,7 +20,6 @@ for path in glob.glob('results/*.json'):
 results.sort(key=lambda r: (r['dataset'], r['method']))
 print(f'{len(results)} results')
 
-# files de la taula de latex
 tex_rows = []
 for r in results:
     values = ' & '.join(f"{r['metrics'][c]:.3f}" for c in COLUMNS)
@@ -30,7 +28,6 @@ for r in results:
 with open(f'results/table_{SPLIT}.tex', 'w') as f:
     f.write('\n'.join(tex_rows))
 
-# taula en markdown
 md_rows = [
     '| Dataset | Method | ' + ' | '.join(COLUMNS) + ' | ms/query |',
     '|' + '---|' * (len(COLUMNS) + 3),
@@ -44,7 +41,6 @@ print(markdown)
 with open(f'results/table_{SPLIT}.md', 'w') as f:
     f.write(markdown)
 
-# curva de recall
 for dataset in sorted({r['dataset'] for r in results}):
     plt.figure(figsize=(5, 3.5))
     for r in results:

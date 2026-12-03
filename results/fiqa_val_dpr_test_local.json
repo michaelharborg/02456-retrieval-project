@@ -1,0 +1,63 @@
+{
+  "dataset": "fiqa",
+  "split": "val",
+  "method": "dpr_test_local",
+  "metrics": {
+    "P@1": 0.0,
+    "P@5": 0.0,
+    "P@10": 0.0,
+    "P@20": 0.0,
+    "P@50": 8e-05,
+    "P@100": 0.0001,
+    "R@1": 0.0,
+    "R@5": 0.0,
+    "R@10": 0.0,
+    "R@20": 0.0,
+    "R@50": 0.004,
+    "R@100": 0.006333333333333333,
+    "Hit@1": 0.0,
+    "Hit@5": 0.0,
+    "Hit@10": 0.0,
+    "Hit@20": 0.0,
+    "Hit@50": 0.004,
+    "Hit@100": 0.01,
+    "MRR@1": 0.0,
+    "MRR@5": 0.0,
+    "MRR@10": 0.0,
+    "MRR@20": 0.0,
+    "MRR@50": 0.00011574074074074073,
+    "MRR@100": 0.00019512670565302142,
+    "nDCG@1": 0.0,
+    "nDCG@5": 0.0,
+    "nDCG@10": 0.0,
+    "nDCG@20": 0.0,
+    "nDCG@50": 0.0007722363824610412,
+    "nDCG@100": 0.0012643391853574828,
+    "num_queries": 500
+  },
+  "n_docs": 17110,
+  "index_time": 236.19790124893188,
+  "search_time": 0.8289284706115723,
+  "seed": 33,
+  "commit": "29e9e72",
+  "config": {
+    "device": "cpu",
+    "base_path": ".",
+    "top_k": 10,
+    "dataset": {
+      "name": "fiqa"
+    },
+    "retriever": {
+      "method": "dpr"
+    },
+    "model": {
+      "pooling_type": "mean",
+      "emb_dim": 128,
+      "hidden_dim": 32,
+      "n_heads": 4,
+      "n_layers": 6,
+      "feed_forward_dim": 768
+    },
+    "run_name": "dpr_test_local"
+  }
+}
