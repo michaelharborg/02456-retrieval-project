@@ -3,6 +3,13 @@ import json
 import matplotlib.pyplot as plt
 
 SPLIT = 'test'
+# Métodos de la curva: el mejor de cada familia según Recall@10 en validación
+CURVE = {
+    'tf-idf': 'TF-IDF',
+    'bm25_k11.2_b0.75': 'BM25',
+    'dpr_own_mean': 'DPR from scratch (mean)',
+    'dpr_bert_mean': 'DPR BERT (mean)',
+}
 COLUMNS = ['P@1', 'P@10', 'R@10', 'R@100', 'Hit@10', 'MRR@10', 'nDCG@10']
 
 results = []
@@ -41,10 +48,10 @@ with open(f'results/table_{SPLIT}.md', 'w') as f:
 for dataset in sorted({r['dataset'] for r in results}):
     plt.figure(figsize=(5, 3.5))
     for r in results:
-        if r['dataset'] != dataset:
+        if r['dataset'] != dataset or r['method'] not in CURVE:
             continue
         ks = sorted(int(key[2:]) for key in r['metrics'] if key.startswith('R@'))
-        plt.plot(ks, [r['metrics'][f'R@{k}'] for k in ks], marker='o', label=r['method'])
+        plt.plot(ks, [r['metrics'][f'R@{k}'] for k in ks], marker='o', label=CURVE[r['method']])
     plt.xscale('log')
     plt.xlabel('k')
     plt.ylabel('Recall@k')
